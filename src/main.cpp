@@ -1,4 +1,4 @@
-// Card skimmer detector v3
+// Card skimmer detector v3.1
 // Board:   Seeed XIAO ESP32-C6
 // Display: 0.96" SSD1306 128x64 I2C OLED
 //
@@ -13,11 +13,14 @@
 //   BOOT (onboard, GPIO9) on the back.
 //
 // SIMPLE MODE (default, what the end user sees)
-//   One screen, four states, no pages:
-//     READY  "On the slot"      press any front button to start a check
-//     WAIT   "Hold still"       10 s fill bar; presses ignored
-//     SAFE   "Go ahead"         one long buzz; holds 60 s then READY
-//     STOP   "Pay inside"       inverted band, three short buzzes; holds 60 s
+//   Split dashboard (src/ui_simple.h): icon + state word on the left, four
+//   label/value rows on the right. Four states:
+//     READY  last result and its age; "Press OK to start scan"
+//     WAIT   radar sweep; BLE / WiFi / suspect counts; seconds left (10 s window)
+//     SAFE   one long buzz; counts and nearest signal; holds 60 s then READY
+//     STOP   inverted, three short buzzes; name, signal, score, range. It
+//            alternates every 4 s with an instruction screen ("Potential
+//            skimmer detected. Do not use this card reader."); holds 60 s
 //   Every front button does the same thing. A press registers on press-down
 //   after 120 ms of contact; hold length is ignored. Only RED and BLUE can
 //   wake the C6 from deep sleep (GPIO0-7 only), so RED is the one to teach.
@@ -47,6 +50,8 @@
 #include <NimBLEDevice.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <time.h>
+#include "ui_simple.h"
 #include <esp_sleep.h>
 #include <vector>
 #include <map>
@@ -81,6 +86,7 @@ static const uint32_t CHECK_MS          = 10000;  // one check window (two WiFi 
 static const uint32_t CHECK_MIN_STOP_MS = 2000;   // no STOP verdict before this much of the window
 static const uint32_t CHECK_IGNORE_MS   = 1500;   // presses ignored at the start of a check
 static const uint32_t RESULT_HOLD_MS    = 60000;  // SAFE/STOP shown this long, then READY
+static const uint32_t STOP_PAGE_MS      = 4000;   // STOP detail and STOP instruction screens swap this often
 static const uint32_t RESULT_LOCK_MS    = 1000;   // presses ignored right after a verdict
 static const uint32_t MAINT_IDLE_MS     = 60000;  // maintenance mode exits after this
 static const uint32_t PROBE_TIMEOUT_MS  = 2500;
@@ -155,6 +161,17 @@ uint32_t stateAt = 0;          // when the current state began
 uint8_t  checkWindows = 0;     // windows run in this check (max 2)
 std::map<String,int> lastCheck;   // readings from the current window, becomes the next baseline
 uint32_t lastMaintPress = 0;
+std::map<String,int> chkBle, chkWifi;   // everything heard in the current check: id -> best rssi (screen counts)
+String   stopName;                      // what caused the last STOP
+int      stopRssi = 0, stopScore = 0;
+RTC_DATA_ATTR uint8_t  rtcLastVerdict = 0;   // 0 none, 1 SAFE, 2 STOP. Kept through deep sleep, lost at power-off
+RTC_DATA_ATTR uint32_t rtcLastCheckAt = 0;   // time() of that verdict; the RTC keeps counting in deep sleep
+static void noteHeard(std::map<String,int>& m, const String& id, int rssi) {
+    if (mode != MODE_SIMPLE || sstate != ST_WAIT) return;
+    auto it = m.find(id);
+    if (it != m.end()) { if (rssi > it->second) it->second = rssi; }
+    else if (m.size() < 300) m[id] = rssi;
+}
 int8_t   xShift = 0;           // burn-in: whole frame nudged by -1/0/+1 px
 int     cursor = 0;
 bool    alertActive = false, alertAcked = false;
@@ -350,6 +367,7 @@ static void bleDrain(bool intoBaseline) {
     for (auto& r : batch) {
         if (intoBaseline) { baseline[r.id] = max(baseline.count(r.id) ? baseline[r.id] : -127, r.rssi); continue; }
         bleSeenMap[r.id] = now;
+        noteHeard(chkBle, r.id, r.rssi);
         if (r.score > 0 || baselineValid) {
             String label = r.name.length() ? r.name : ("?" + r.id.substring(9));
             upsertHit(r.id, label, r.rssi, r.score, KIND_BLE, r.uart, &r.addr, r.factors);
@@ -413,6 +431,7 @@ static void wifiCollect(bool intoBaseline, int n) {
         String ssid = WiFi.SSID(i); int rssi = WiFi.RSSI(i);
         String bssid = WiFi.BSSIDstr(i); bssid.toUpperCase();
         if (intoBaseline) { baseline[bssid] = max(baseline.count(bssid) ? baseline[bssid] : -127, rssi); continue; }
+        noteHeard(chkWifi, bssid, rssi);
         bool open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN, hidden = ssid.length() == 0;
         int score = 0; uint8_t f = 0;
         for (auto bad : WIFI_BAD_SSIDS) if (startsWithCI(ssid, bad) || containsCI(ssid, bad)) { score += 80; f |= F_NAME; break; }
@@ -593,62 +612,46 @@ static void renderMaint() {
 }
 
 // ---- simple mode screens ----
-// Layout: big word (size 3, 18x24 px/char) on top, one size 2 line (12x16) below.
-static void bigWord(const char* w, int y, uint16_t color = SSD1306_WHITE) {
-    int wpx = strlen(w) * 18 - 3;
-    oled.setTextSize(3); oled.setTextColor(color);
-    oled.setCursor((128 - wpx) / 2 + xShift, y); oled.print(w);
-    oled.setTextColor(SSD1306_WHITE);
+// All pixels are drawn by drawSimple() in ui_simple.h. This part only collects the numbers.
+static void addBlip(SimpleView& v, const String& id, int rssi) {
+    if (v.nBlips >= 6) return;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < id.length(); i++) h = (h ^ (uint8_t)id[i]) * 16777619u;
+    float a = (h % 360) * 0.0174533f;
+    int r = constrain(map(rssi, -40, -95, 4, 17), 4, 17);     // stronger signal = nearer the centre
+    v.blipX[v.nBlips] = (int8_t)lroundf(r * cosf(a)); v.blipY[v.nBlips] = (int8_t)lroundf(r * sinf(a));
+    v.nBlips++;
 }
-static void line2(const char* t, int y, uint16_t color = SSD1306_WHITE) {
-    int wpx = strlen(t) * 12 - 2;
-    oled.setTextSize(2); oled.setTextColor(color);
-    oled.setCursor((128 - wpx) / 2 + xShift, y); oled.print(t);
-    oled.setTextColor(SSD1306_WHITE);
+static void fillView(SimpleView& v) {
+    uint32_t el = millis() - stateAt;
+    v.ox = xShift;
+    switch (sstate) {
+        case ST_READY: v.screen = SV_READY; break;
+        case ST_WAIT:  v.screen = SV_WAIT;  break;
+        case ST_SAFE:  v.screen = SV_SAFE;  break;
+        case ST_STOP:  v.screen = ((el / STOP_PAGE_MS) & 1) ? SV_STOP_INFO : SV_STOP; break;
+    }
+    uint32_t nowS = (uint32_t)time(nullptr);
+    v.lastVerdict = rtcLastVerdict;
+    v.lastAgoS = nowS >= rtcLastCheckAt ? nowS - rtcLastCheckAt : 0;
+    v.ble = chkBle.size(); v.wifi = chkWifi.size();
+    for (auto& h : hits) if (h.score >= SUSPECT_THRESHOLD) v.suspect++;
+    v.leftS = el >= CHECK_MS ? 0 : (uint8_t)((CHECK_MS - el + 999) / 1000);
+    v.animMs = millis();
+    int n = 0;
+    for (auto& kv : chkBle)  { if (!v.haveNearest || kv.second > v.nearest) { v.nearest = kv.second; v.haveNearest = true; } if (n++ < 3) addBlip(v, kv.first, kv.second); }
+    for (auto& kv : chkWifi) { if (!v.haveNearest || kv.second > v.nearest) { v.nearest = kv.second; v.haveNearest = true; } addBlip(v, kv.first, kv.second); }
+    snprintf(v.name, sizeof v.name, "%s", stopName.c_str());
+    v.rssi = stopRssi; v.score = stopScore;
+    v.range = stopRssi >= VERY_NEAR_RSSI ? 2 : stopRssi >= NEAR_RSSI ? 1 : 0;
 }
-static void line1(const char* t, int y) {
-    int wpx = strlen(t) * 6 - 1;
-    oled.setTextSize(1);
-    oled.setCursor((128 - wpx) / 2 + xShift, y); oled.print(t);
-}
-static void drawReady() {
-    oled.clearDisplay();
-    bigWord("READY", 10);
-    line2("On the slot", 42);
-    oled.display();
-}
-static void drawWait() {
-    oled.clearDisplay();
-    bigWord("WAIT", 2);
-    // fill bar: 120 x 8, proportional to elapsed time in this window
-    uint32_t el = millis() - stateAt; if (el > CHECK_MS) el = CHECK_MS;
-    int fill = (int)(118UL * el / CHECK_MS);
-    oled.drawRect(4 + xShift, 32, 120, 8, SSD1306_WHITE);
-    if (fill > 0) oled.fillRect(5 + xShift, 33, fill, 6, SSD1306_WHITE);
-    line2("Hold still", 46);
-    oled.display();
-}
-static void drawSafe() {
-    oled.clearDisplay();
-    bigWord("SAFE", 10);
-    line2("Go ahead", 42);
-    oled.display();
-}
-static void drawStop() {
-    oled.clearDisplay();
-    oled.fillRect(0, 0, 128, 32, SSD1306_WHITE);           // inverted band: bright means stop
-    bigWord("STOP", 4, SSD1306_BLACK);
-    line2("Pay inside", 35);
-    line1("Tap, cash, call Brian", 55);
+static void drawSimpleNow() {
+    SimpleView v; fillView(v);
+    drawSimple(oled, v, SSD1306_WHITE, SSD1306_BLACK);
     oled.display();
 }
 static void renderSimple() {
-    switch (sstate) {
-        case ST_READY: drawReady(); break;
-        case ST_WAIT:  drawWait();  break;
-        case ST_SAFE:  drawSafe();  break;
-        case ST_STOP:  drawStop();  break;
-    }
+    drawSimpleNow();
     // LED: blink while checking, solid on STOP, off otherwise
     bool led = sstate == ST_STOP || (sstate == ST_WAIT && (millis() / 500) % 2 == 0);
     digitalWrite(PIN_LED, led ? LOW : HIGH);
@@ -664,8 +667,8 @@ static bool stopWorthy(const Hit& h) {
 static void enterState(SState st) {
     sstate = st; stateAt = millis();
     switch (st) {
-        case ST_SAFE: haptic(HAP_SAFE); Serial.println("[CHECK] SAFE"); break;
-        case ST_STOP: haptic(HAP_STOP); Serial.println("[CHECK] STOP"); break;
+        case ST_SAFE: haptic(HAP_SAFE); Serial.println("[CHECK] SAFE"); rtcLastVerdict = 1; rtcLastCheckAt = (uint32_t)time(nullptr); break;
+        case ST_STOP: haptic(HAP_STOP); Serial.println("[CHECK] STOP"); rtcLastVerdict = 2; rtcLastCheckAt = (uint32_t)time(nullptr); break;
         default: break;
     }
     render();
@@ -673,7 +676,7 @@ static void enterState(SState st) {
 static void startCheck() {
     // the previous check's readings are the comparison for this one
     if (!lastCheck.empty()) { baseline = lastCheck; baselineValid = true; }
-    lastCheck.clear();
+    lastCheck.clear(); chkBle.clear(); chkWifi.clear();
     hits.clear(); alertId = ""; alertAcked = false;
     checkWindows = 1;
     Serial.printf("[CHECK] start (baseline %s, %u ids)\n", baselineValid ? "yes" : "no", (unsigned)baseline.size());
@@ -684,7 +687,7 @@ static void simpleService() {
     switch (sstate) {
         case ST_WAIT: {
             if (el >= CHECK_MIN_STOP_MS)
-                for (auto& h : hits) if (stopWorthy(h)) { addLog(h); enterState(ST_STOP); return; }
+                for (auto& h : hits) if (stopWorthy(h)) { addLog(h); stopName = h.name; stopRssi = h.rssi; stopScore = h.score; enterState(ST_STOP); return; }
             if (el < CHECK_MS) return;
             bool suspect = false;
             for (auto& h : hits) if (h.score >= SUSPECT_THRESHOLD) suspect = true;
@@ -898,7 +901,7 @@ void setup() {
     Serial.printf("[OLED] init %s\n", ok ? "OK" : "FAILED");
     oled.ssd1306_command(SSD1306_SETCONTRAST); oled.ssd1306_command(0xFF);   // full contrast for daylight
     oled.setTextColor(SSD1306_WHITE); oled.setTextWrap(false);
-    drawReady();
+    drawSimpleNow();
 
     loadPrefs();
     WiFi.mode(WIFI_STA); WiFi.disconnect(true);

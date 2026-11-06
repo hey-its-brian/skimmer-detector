@@ -35,18 +35,22 @@ Measure the alert device before wiring it. A piezo (over ~100 ohms) can go strai
 
 ## Using it (simple mode, the default)
 
-One screen, four states, no menus. Built for someone who will never read this file.
+Four states, no menus. Each screen is a split dashboard: an icon and the state word on the left, live numbers on the right.
 
-| Screen | What it means | What to do |
-|---|---|---|
-| **READY** / On the slot | Awake and listening | Hold it on the card slot, press the red button |
-| **WAIT** / Hold still | Checking, 10 second fill bar | Keep it on the slot |
-| **SAFE** / Go ahead | Nothing suspicious heard. One long buzz. | Use the card |
-| **STOP** / Pay inside | Skimmer signature heard. Bright inverted band, three short buzzes. | Tap, pay inside, or cash. Call Brian. |
+| Screen | Left side | Right side | What to do |
+|---|---|---|---|
+| **READY** | Radar rings | Last result, how long ago, "Press OK to start scan" | Hold it on the card slot, press a button |
+| **WAIT** | Radar sweep with a dot for each device | BLE count, WiFi count, suspects, seconds left | Keep it on the slot |
+| **SAFE** | Check mark. One long buzz. | BLE count, WiFi count, suspects, nearest signal (dBm) | Use the card |
+| **STOP** | Stop sign, bright inverted screen. Three short buzzes. | Device name, signal (dBm), score, range | Do not use the reader |
+
+While STOP is on, the screen changes every 4 seconds between the STOP dashboard and an instruction screen: "Potential skimmer detected. Do not use this card reader."
+
+The screen code is in `src/ui_simple.h`. To see all screens on a PC without hardware, run `pio run` one time and then `sh tools/preview/run.sh` (needs a C++ compiler and Python with Pillow). The fonts `src/LibSansBold13.h` and `src/LibSansBold14.h` are made by `tools/make_font.py` from Liberation Sans Bold (SIL Open Font License).
 
 - Every front button does the same thing: start a check. A press counts after 120 ms of contact; hold length is ignored.
-- Only the **red** and **blue** buttons can wake it from sleep (the C6 only wakes on GPIO 0 to 7). Teach the red one.
-- A result stays on screen for 60 seconds, then it goes back to READY. It sleeps after 2 minutes without a press.
+- Only the **red** and **blue** buttons can wake it from sleep (the C6 only wakes on GPIO 0 to 7). The READY screen says "Press OK", and OK (yellow) starts a check when the screen is on, but OK cannot wake a sleeping unit. Teach the red one for a dark screen.
+- A result stays on screen for 60 seconds, then it goes back to READY. It sleeps after 2 minutes without a press. The last result and its age stay in memory through sleep, but not through power-off.
 - There is no baseline step. Each completed check becomes the comparison for the next one, so pressing once in the car and again at the pump gives the "got stronger" bonus for free. A single check at the slot is signature-only, which is what catches an HM-10 anyway.
 - STOP requires a real signature (module name, UART service, vendor OUI, or a successful handshake), or a device that is both very close and got markedly stronger since the previous check. Proximity alone never produces STOP.
 - Nothing can be allow-listed from this mode. The owner does that in maintenance mode.

@@ -3,3 +3,4 @@
 *.bin
 !firmware/*.bin
 .DS_Store
+tools/preview/out/

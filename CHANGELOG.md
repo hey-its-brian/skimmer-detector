@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.1.0 (2026-11-06)
+
+Simple mode has a new "split dashboard" display. Detection, buttons, haptics and maintenance mode did not change.
+
+- Each state shows an icon and the state word on the left, and four label/value rows on the right.
+- READY: last result, its age, and "Press OK to start scan". The last result stays in memory through deep sleep.
+- WAIT: radar sweep with a dot for each device, BLE and WiFi counts for this check, suspect count, seconds left.
+- SAFE: BLE and WiFi counts, suspect count, nearest signal.
+- STOP: full inverted screen with the device name, signal, score and range. Every 4 s it changes to an instruction screen: "Potential skimmer detected. Do not use this card reader." The "Pay inside" text is gone because the unit is also for in-store readers.
+- Screen code moved to `src/ui_simple.h`. `tools/preview/run.sh` draws all screens on a PC from the same code.
+- New 13 px and 14 px bold fonts made by `tools/make_font.py`.
+
 ## v3.0.0 (2026-10-15)
 
 First release on the PCB v1 carrier board.
