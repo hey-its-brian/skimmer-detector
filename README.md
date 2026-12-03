@@ -4,6 +4,14 @@ Pocket BLE/WiFi sniffer that flags the radio modules found inside card skimmers 
 
 Built on a Seeed XIAO ESP32-C6 with a 0.96" SSD1306 OLED, four front buttons, and a custom carrier PCB (see `hardware/pcb-v1/`).
 
+<p align="center"><img src="docs/pcb/SkimmerDetector_Render_v1.png" alt="PCB v1 render, front and back" width="720"></p>
+
+| READY | WAIT | SAFE | STOP |
+|---|---|---|---|
+| ![READY](docs/screenshots/ready.png) | ![WAIT](docs/screenshots/wait.png) | ![SAFE](docs/screenshots/safe.png) | ![STOP](docs/screenshots/stop.png) |
+
+Install it from the browser: **https://hey-its-brian.github.io/skimmer-detector/**
+
 ## Parts
 
 - Seeed XIAO ESP32-C6
@@ -46,9 +54,17 @@ Four states, no menus. Each screen is a split dashboard: an icon and the state w
 
 While STOP is on, the screen changes every 4 seconds between the STOP dashboard and an instruction screen: "Potential skimmer detected. Do not use this card reader."
 
+| STOP dashboard | STOP instruction |
+|---|---|
+| ![STOP](docs/screenshots/stop.png) | ![STOP instruction](docs/screenshots/stop-info.png) |
+
 **Web installer.** https://hey-its-brian.github.io/skimmer-detector/ flashes the latest release from Chrome or Edge. Pick the screen type from the dropdown. The page is `web/index.html`; `.github/workflows/pages.yml` publishes it with the release images on every release.
 
 **Two-colour panel.** Some 0.96" SSD1306 modules have 16 yellow rows above 48 blue rows. For that panel, build or flash the `xiao_esp32c6_2tone` variant (`pio run -e xiao_esp32c6_2tone`, image `firmware/skimmer-detector-v3.2.0-xiao-c6-2tone-full.bin`). The layout changes so that nothing crosses the colour seam: the yellow band is a header with the state word and one fact (last result and its age, seconds left, nearest signal, or the device name), and the blue area has the icon on the left and three rows on the right. The STOP instruction screen keeps "STOP / Potential skimmer" in the yellow band and "Do not use this card reader." in blue. Detection and buttons are the same in both variants.
+
+| READY (two-colour) | WAIT | SAFE | STOP |
+|---|---|---|---|
+| ![READY](docs/screenshots/ready-2tone.png) | ![WAIT](docs/screenshots/wait-2tone.png) | ![SAFE](docs/screenshots/safe-2tone.png) | ![STOP](docs/screenshots/stop-2tone.png) |
 
 The screen code is in `src/ui_simple.h`. To see all screens on a PC without hardware, run `pio run` one time and then `sh tools/preview/run.sh`, which writes `screens.png` (single colour) and `screens-2tone.png` (yellow/blue) (needs a C++ compiler and Python with Pillow). The fonts `src/LibSansBold13.h` and `src/LibSansBold14.h` are made by `tools/make_font.py` from Liberation Sans Bold (SIL Open Font License).
 
@@ -117,4 +133,6 @@ Alert at 60, listed at 30. All thresholds and lists are at the top of `src/main.
 
 ## Hardware
 
-`hardware/pcb-v1/` holds the carrier board: KiCad file, Gerbers for PCBWay, render, and the build brief with BOM, order settings, assembly order, and jumper settings.
+<p align="center"><img src="docs/pcb/SkimmerDetector_Render-Front_v1.png" alt="PCB v1 front" width="300"> <img src="docs/pcb/SkimmerDetector_Render-Back_v1.png" alt="PCB v1 back" width="300"></p>
+
+`hardware/pcb-v1/` holds the carrier board: KiCad file, Gerbers for PCBWay, and the build brief with BOM, order settings, assembly order, and jumper settings.
