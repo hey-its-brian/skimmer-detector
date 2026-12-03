@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.2.0 (2026-12-03)
+
+Support for the two-colour (yellow/blue) 0.96" panel. No change to detection or buttons.
+
+- New build environment `xiao_esp32c6_2tone` (`-DOLED_TWO_TONE`) and image `firmware/skimmer-detector-v3.2.0-xiao-c6-2tone-full.bin`.
+- Two-tone layout: 16 px yellow header (state word plus one fact) over a 48 px blue body (icon left, three rows right). Nothing is drawn across the colour seam.
+- `tools/preview/run.sh` now renders both layouts.
+- The single-colour image is unchanged apart from the version number: `firmware/skimmer-detector-v3.2.0-xiao-c6-full.bin`.
+
 ## v3.1.0 (2026-11-06)
 
 Simple mode has a new "split dashboard" display. Detection, buttons, haptics and maintenance mode did not change.

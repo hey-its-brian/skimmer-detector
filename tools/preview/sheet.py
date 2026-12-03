@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Helper for run.sh.
   sheet.py font  <glcdfont.c> <out.h>   copy the classic 5x7 font table into a plain header
-  sheet.py sheet <dir> <out.png>        join the PBM screens into one labelled image (needs Pillow)
+  sheet.py sheet <dir> <out.png> [twotone]   join the PBM screens into one labelled image (needs Pillow);
+                                             "twotone" tints rows 0-15 yellow like the yellow/blue panel
 """
 import glob, os, re, sys
 
@@ -26,5 +27,8 @@ else:
         x, y = pad + (i % cols) * (128 * S + pad), pad + (i // cols) * (64 * S + lab + pad)
         d.text((x, y), os.path.basename(f)[:-4].replace("_", " "), fill=(170, 170, 180))
         tile = Image.new("RGB", im.size, (6, 8, 12)); tile.paste(Image.new("RGB", im.size, (190, 225, 255)), mask=im)
+        if len(sys.argv) > 4 and sys.argv[4] == "twotone":
+            top = Image.new("RGB", (128 * S, 16 * S), (255, 205, 40)); tile.paste(top, (0, 0), mask=im.crop((0, 0, 128 * S, 16 * S)))
+            ImageDraw.Draw(tile).line([(0, 16 * S - 1), (128 * S, 16 * S - 1)], fill=(40, 40, 46))
         sheet.paste(tile, (x, y + lab)); d.rectangle([x - 1, y + lab - 1, x + 128 * S, y + lab + 64 * S], outline=(70, 70, 80))
     sheet.save(sys.argv[3])

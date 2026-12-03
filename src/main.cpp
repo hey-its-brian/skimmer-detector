@@ -1,4 +1,4 @@
-// Card skimmer detector v3.1
+// Card skimmer detector v3.2
 // Board:   Seeed XIAO ESP32-C6
 // Display: 0.96" SSD1306 128x64 I2C OLED
 //
