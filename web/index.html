@@ -43,7 +43,8 @@ header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
 .panel::before { content: ""; position: absolute; left: 26px; top: 0; width: 64px; height: 3px; background: var(--accent2); }
 h2 { font: 500 18px/1.2 var(--disp); color: var(--accent); letter-spacing: 1px; margin: 0 0 14px; }
 h2::before { content: "// "; }
-.hero { width: 100%; height: auto; display: block; margin-top: 24px; border: 1px solid var(--line); background: #18181c; }
+.hero { width: 100%; max-width: 640px; height: auto; display: block; margin: 12px auto 0; border: 1px solid var(--line); background: #18181c; }
+.lead { margin: 24px 0 0; max-width: 820px; }
 .install { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { color: var(--dim); font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
@@ -82,7 +83,7 @@ footer { margin-top: 32px; color: var(--dim); font-size: 14px; }
     <div class="ver" id="ver"></div>
   </header>
 
-  <img class="hero" id="hero" src="screenshots/screens-mono.png" alt="The detector's screens" width="1216" height="920">
+  <p class="lead">A pocket detector for card skimmers. Hold it on the card slot, press OK, and it listens for the Bluetooth and Wi-Fi modules skimmers use. SAFE or STOP in ten seconds. This page installs the firmware on the XIAO ESP32-C6 inside it; pick the screen type, plug in, click INSTALL.</p>
 
   <div class="panel">
     <h2>INSTALL</h2>
@@ -101,6 +102,12 @@ footer { margin-top: 32px; color: var(--dim); font-size: 14px; }
       </esp-web-install-button>
       <div class="note">Chrome or Edge on a desktop computer. Takes about a minute.</div>
     </div>
+  </div>
+
+  <div class="panel">
+    <h2>SCREENS</h2>
+    <p class="note" id="heroNote">What the display shows with the selected screen type.</p>
+    <img class="hero" id="hero" src="screenshots/screens-mono.png" alt="The detector's screens" width="1216" height="920">
   </div>
 
   <div class="grid">
