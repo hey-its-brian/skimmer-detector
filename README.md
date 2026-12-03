@@ -46,6 +46,8 @@ Four states, no menus. Each screen is a split dashboard: an icon and the state w
 
 While STOP is on, the screen changes every 4 seconds between the STOP dashboard and an instruction screen: "Potential skimmer detected. Do not use this card reader."
 
+**Web installer.** https://hey-its-brian.github.io/skimmer-detector/ flashes the latest release from Chrome or Edge. Pick the screen type from the dropdown. The page is `web/index.html`; `.github/workflows/pages.yml` publishes it with the release images on every release.
+
 **Two-colour panel.** Some 0.96" SSD1306 modules have 16 yellow rows above 48 blue rows. For that panel, build or flash the `xiao_esp32c6_2tone` variant (`pio run -e xiao_esp32c6_2tone`, image `firmware/skimmer-detector-v3.2.0-xiao-c6-2tone-full.bin`). The layout changes so that nothing crosses the colour seam: the yellow band is a header with the state word and one fact (last result and its age, seconds left, nearest signal, or the device name), and the blue area has the icon on the left and three rows on the right. The STOP instruction screen keeps "STOP / Potential skimmer" in the yellow band and "Do not use this card reader." in blue. Detection and buttons are the same in both variants.
 
 The screen code is in `src/ui_simple.h`. To see all screens on a PC without hardware, run `pio run` one time and then `sh tools/preview/run.sh`, which writes `screens.png` (single colour) and `screens-2tone.png` (yellow/blue) (needs a C++ compiler and Python with Pillow). The fonts `src/LibSansBold13.h` and `src/LibSansBold14.h` are made by `tools/make_font.py` from Liberation Sans Bold (SIL Open Font License).

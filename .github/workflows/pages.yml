@@ -1,0 +1,85 @@
+# Deploys the web flasher (web/) to GitHub Pages whenever a release is
+# published, bundling that release's full images (one per screen type) and
+# an ESP Web Tools manifest for each. Run it by hand from the Actions tab to
+# redeploy the latest release.
+name: Web flasher
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  ESP_WEB_TOOLS_VERSION: "10.4.0"
+  # npm's published integrity for that version; the bundle is refused if it differs.
+  ESP_WEB_TOOLS_INTEGRITY: "sha512-3pwkeFFm5Fj7UQo8SJNYK5RXrtNCpq6X9QoI6bMT4GBZWgrJqjn0YvM9ihG74BtMoSFYXfmDtkehuxe50PTMPQ=="
+
+jobs:
+  deploy:
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Fetch the latest release images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          ver="${tag#v}"
+          mkdir -p _site/firmware
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "*-full.bin" --dir _site/firmware
+          mono=$(ls _site/firmware/*-xiao-c6-full.bin | head -1)
+          two=$(ls _site/firmware/*-xiao-c6-2tone-full.bin | head -1)
+          test -n "$mono" && test -n "$two"
+          mv "$mono" _site/firmware/skimmer-detector-mono.bin
+          mv "$two"  _site/firmware/skimmer-detector-2tone.bin
+          echo "VER=$ver" >> "$GITHUB_ENV"
+          echo "Deploying $tag"
+
+      - name: Bundle ESP Web Tools
+        run: |
+          npm pack "esp-web-tools@${ESP_WEB_TOOLS_VERSION}" --silent
+          got="sha512-$(openssl dgst -sha512 -binary "esp-web-tools-${ESP_WEB_TOOLS_VERSION}.tgz" | base64 -w0)"
+          if [ "$got" != "$ESP_WEB_TOOLS_INTEGRITY" ]; then echo "esp-web-tools integrity mismatch: $got"; exit 1; fi
+          tar xzf "esp-web-tools-${ESP_WEB_TOOLS_VERSION}.tgz"
+          mkdir -p _site/ewt
+          cp -r package/dist/web/* _site/ewt/
+
+      - name: Assemble site
+        run: |
+          cp web/index.html _site/
+          mkdir -p _site/screenshots
+          cp docs/screenshots/screens-mono.png docs/screenshots/screens-2tone.png _site/screenshots/
+          for kind in mono 2tone; do
+            jq -n --arg ver "$VER" --arg path "firmware/skimmer-detector-$kind.bin" --arg name "Skimmer Detector ($kind)" '{
+              name: $name,
+              version: $ver,
+              new_install_prompt_erase: true,
+              builds: [{ chipFamily: "ESP32-C6",
+                         parts: [{ path: $path, offset: 0 }] }]
+            }' > "_site/manifest-$kind.json"
+          done
+          touch _site/.nojekyll
+          ls -R _site | head -40
+
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
