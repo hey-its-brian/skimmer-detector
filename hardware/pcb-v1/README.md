@@ -88,6 +88,12 @@ Check the LiPo polarity before plugging in. The silkscreen marks + and -, and JS
 - Confirm the display is on the bus with a bit-banged I2C scan (the C6 hardware I2C driver gives false hits). The firmware does this at boot and prints `[OLED] found 0x3C`.
 - Make sure the board is running the PCB firmware in `src/main.cpp`. The early v1 build (prints `[BLE]` lines on serial) predates the four front buttons and ignores them.
 
+## Bring-up notes (motor driver, 2026-12-03)
+
+- **A faint motor buzz that never stops, with a weak or missing SAFE buzz, is a dead Q1.** With the power on and idle, Q1's base must read 0 V; a base sitting at 1.5 to 2 V with the emitter on GND is a transistor whose junctions have failed. Lift Q1: if the buzz stops, replace it (MMBT2222A or S8050). The first board showed exactly this after Q1 had once been fitted backwards, which passes the motor current through the base and cooks the part.
+- Quick checks that clear everything else: JP1 pad 1 to pad 3 open, JP2 pad 1 to pad 2 open, D1 band toward the ALERT + pad, and D0 toggling the motor cleanly with a blink test image.
+- **v2 note:** add a 10 k pull-down from Q1 base to emitter. A weak or leaky part can then never half-drive the motor, and the base is held low while the XIAO boots or sleeps.
+
 ## Firmware changes for the PCB
 
 - **OLED pins auto-detected.** The PCB follows the XIAO's standard I2C pins (SDA = D4, SCL = D5), while the hand-wired build ended up swapped. The firmware now probes both orientations at boot, so the same image runs on both.
