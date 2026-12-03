@@ -14,12 +14,49 @@ Install it from the browser: **https://hey-its-brian.github.io/skimmer-detector/
 
 ## Parts
 
-- Seeed XIAO ESP32-C6
-- 0.96" SSD1306 128x64 I2C OLED (4 pin)
-- 4 panel-mount buttons (red, blue, green, yellow)
-- Coin vibration motor (discreet) or 3V active buzzer
-- 3.7V LiPo on the BAT pads, slide switch in the battery + lead
-- PCB v1 carrier board, or hand-wire it per the table below
+Full bill of materials for one unit on the PCB v1 carrier. Reference designators match the board silkscreen and `hardware/pcb-v1/README.md`. For a hand-wired build, skip the PCB rows and wire per the table in the next section.
+
+### Core
+
+| Qty | Ref | Part | Notes |
+|---|---|---|---|
+| 1 | U1 | Seeed XIAO ESP32-C6 | Mounts on the back of the PCB, parts facing out, USB-C at the top edge |
+| 1 | U2 | 0.96" SSD1306 128x64 I2C OLED, 4-pin (GND VCC SCL SDA) | Single-colour or yellow/blue two-colour; the firmware has an image for each |
+| 1 | | PCB v1 carrier board | 38 x 46 mm, 2 layers. Gerbers in `hardware/pcb-v1/`. PCBWay minimum order is 5 |
+| 2 | | 1x7 male pin header, 2.54 mm | XIAO to PCB. Trim the front-side tails flush; they sit under the OLED |
+| 1 | | 1x4 male pin header, 2.54 mm | OLED to PCB. Most OLED modules come with one soldered on |
+
+### Controls and alert
+
+| Qty | Ref | Part | Notes |
+|---|---|---|---|
+| 4 | J5 to J8 | Panel-mount momentary buttons with two wire leads | Red = MODE (D1), Blue = UP (D2), Green = DOWN (D3), Yellow = OK (D6). Square pad = signal, round pad = GND |
+| 1 | J3 | Coin vibration motor, 3 V | Discreet alert. Needs the driver parts below and JP1/JP2 bridged 2-3 |
+| | | or 3 V piezo buzzer (over about 100 ohm) | Loud alert, no driver parts. JP1/JP2 bridged 1-2 |
+| 1 | Q1 | MMBT2222A or S8050, SOT-23 | Only for the motor or a magnetic buzzer. Note the orientation, it is easy to fit backwards |
+| 1 | R1 | 1 kohm, 0805 | With Q1 |
+| 1 | D1 | 1N4148W, SOD-123 | With Q1, flyback across the motor |
+| 2 | JP1, JP2 | Solder bridge | No part. Both open as shipped; bridge to pick the alert mode |
+
+### Power
+
+| Qty | Ref | Part | Notes |
+|---|---|---|---|
+| 1 | | 3.7 V 1S LiPo with JST-PH 2.0 plug | Pick a size that fits the case. Check the plug polarity against the + and - on the silk; not all packs use the same wire order |
+| 1 | J1 | JST-PH 2-pin vertical jack (B2B-PH-K-S) | LiPo connector, back |
+| 1 | SW5 | SS12D00G4 SPDT slide switch, 2.54 mm pitch | Power switch, lever out the bottom edge |
+| 2 | J4 | Short wires, 26 to 28 AWG | Switched battery from the J4 pads to the BAT+ / BAT- pads under the XIAO. Solder to the XIAO before mounting it |
+| 1 | | USB-C data cable | Charging (XIAO onboard charger) and flashing |
+
+### Mechanical
+
+| Qty | Ref | Part | Notes |
+|---|---|---|---|
+| 4 | H1 to H4 | M2 screws | Case mounting, 2.2 mm corner holes |
+| 4 | H5 | M2 standoffs | Optional OLED support, 2.5 mm holes |
+| 1 | | 3D-printed case | Your own design; STLs are not in this repo yet |
+| | | Hookup wire, 26 to 28 AWG | Buttons and alert device |
+| | | Kapton tape | Optional, under each module as insulation over the trimmed header tails |
 
 ## Wiring
 
